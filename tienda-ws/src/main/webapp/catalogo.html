@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catálogo de Productos</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 1rem;
+    background: #f5f5f5;
+    color: #333;
+  }
+  h1 {
+    text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  #loading, #error {
+    text-align: center;
+    font-size: 1.2rem;
+    margin: 2rem 0;
+  }
+  #error {
+    color: #c00;
+    font-weight: bold;
+  }
+  #categoryFilter {
+    display: none;
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto 1.5rem;
+    padding: 0.6rem;
+    font-size: 1rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    display: block;
+  }
+  #products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: white;
+    border-radius: 10px;
+    padding: 1.2rem;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    border: 1px solid #eee;
+  }
+  .card h2 {
+    margin: 0 0 0.6rem;
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+  .card p {
+    margin: 0.4rem 0;
+    font-size: 0.95rem;
+  }
+  .price {
+    font-weight: bold;
+    font-size: 1.1rem;
+    color: #0a7;
+  }
+  .no-stock {
+    color: #c00;
+    font-weight: bold;
+  }
+  @media (max-width: 480px) {
+    body {
+      padding: 0.8rem;
+    }
+    #products {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+  <h1>Catálogo de Productos</h1>
+  <div id="loading">Cargando...</div>
+  <div id="error" style="display:none;"></div>
+  <select id="categoryFilter">
+    <option value="">Todas las categorías</option>
+  </select>
+  <div id="products"></div>
+
+  <script>
+    function formatPrice(precio) {
+      return '$' + Number(precio).toLocaleString('es-CL');
+    }
+
+    async function loadProducts() {
+      const loading = document.getElementById('loading');
+      const errorDiv = document.getElementById('error');
+      const filter = document.getElementById('categoryFilter');
+      const productsDiv = document.getElementById('products');
+
+      try {
+        const response = await fetch('api/productos');
+        if (!response.ok) {
+          throw new Error('La API respondió con error: ' + response.status);
+        }
+        const products = await response.json();
+
+        if (!Array.isArray(products)) {
+          throw new Error('La respuesta no es un arreglo de productos');
+        }
+
+        loading.style.display = 'none';
+        filter.style.display = 'block';
+
+        const categories = [...new Set(products.map(p => p.categoria).filter(Boolean))].sort();
+        categories.forEach(cat => {
+          const opt = document.createElement('option');
+          opt.value = cat;
+          opt.textContent = cat;
+          filter.appendChild(opt);
+        });
+
+        function displayProducts(list) {
+          productsDiv.innerHTML = '';
+          if (list.length === 0) {
+            productsDiv.innerHTML = '<p style="text-align:center;grid-column:1/-1;">No hay productos en esta categoría.</p>';
+            return;
+          }
+          list.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const stockHtml = p.stock === 0
+              ? '<span class="no-stock">Sin stock</span>'
+              : String(p.stock);
+            card.innerHTML = `
+              <h2>${escapeHtml(p.nombre)}</h2>
+              <p>Categoría: ${escapeHtml(p.categoria)}</p>
+              <p class="price">Precio: ${formatPrice(p.precio)}</p>
+              <p>Stock: ${stockHtml}</p>
+            `;
+            productsDiv.appendChild(card);
+          });
+        }
+
+        function escapeHtml(text) {
+          const div = document.createElement('div');
+          div.textContent = text == null ? '' : String(text);
+          return div.innerHTML;
+        }
+
+        displayProducts(products);
+
+        filter.addEventListener('change', () => {
+          const selected = filter.value;
+          const filtered = selected
+            ? products.filter(p => p.categoria === selected)
+            : products;
+          displayProducts(filtered);
+        });
+
+      } catch (err) {
+        loading.style.display = 'none';
+        filter.style.display = 'none';
+        errorDiv.style.display = 'block';
+        errorDiv.textContent = 'Error al cargar los productos. ' + (err.message || 'Intenta de nuevo más tarde.');
+      }
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
